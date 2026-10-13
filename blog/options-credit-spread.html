@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卖Put价差策略：拆解与利弊</title>
+<style>
+:root{
+  --bg:#fbfaf7; --card:#ffffff; --ink:#1d2330; --muted:#5d6678; --line:#e3e0d8;
+  --accent:#1f5fbf; --good:#18794e; --bad:#b3261e; --warn:#a15c00; --soft:#f1efe8;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14171d; --card:#1b1f27; --ink:#e8eaf0; --muted:#9aa3b5; --line:#2b313c;
+    --accent:#6ea8ff; --good:#52c28a; --bad:#ff7b72; --warn:#e5a54b; --soft:#232834; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 80px}
+h1{font-size:28px;line-height:1.3;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 22px}
+h2{font-size:21px;margin:42px 0 10px;padding-top:6px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:22px 0 6px}
+p{margin:8px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.tldr{border-left:4px solid var(--accent);background:var(--soft);border-radius:8px;padding:12px 16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+code{background:var(--soft);padding:1px 6px;border-radius:5px;font-size:.92em}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:3px}
+input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{background:var(--soft);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:20px}
+.kpi span{font-size:12.5px;color:var(--muted)}
+svg{width:100%;height:auto;display:block}
+.chk li{margin:6px 0}
+.foot{margin-top:46px;padding:14px 16px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>卖Put价差（Bull Put Credit Spread）：怎么做、账怎么算、利弊在哪</h1>
+<p class="sub">基于群里一位同学的分享整理，附一个可以自己改数字的计算器。仅为学习交流，不构成投资建议。</p>
+
+<div class="tldr">
+<b>一句话：</b>用"卖一张、买一张更低行权价的Put"把最大亏损锁死，赚的是时间价值。<b>亏有底、赚有限</b>，赔率约 1 : 6，所以能不能长期赚钱，只取决于<b>真实胜率能不能超过 75%～86%</b>。
+</div>
+
+<h2>1. 策略结构</h2>
+<div class="grid">
+<div class="card">
+<h3>怎么做</h3>
+<ul>
+<li>卖出较高行权价的 Put（收权利金）</li>
+<li>同时买入较低行权价的 Put（当保险）</li>
+<li>两腿同到期，净收权利金，一次性入账</li>
+<li>到期时股价高于卖出的行权价 → 全部权利金落袋</li>
+</ul>
+</div>
+<div class="card">
+<h3>例子（分享里的 TSLA）</h3>
+<ul>
+<li>现价 260，卖 225P、买 210P，宽度 $15</li>
+<li>净权利金 $2.10/股 = <b>$210/张</b></li>
+<li>最大亏损 = 宽度×100 − 权利金 = <b>$1,290/张</b></li>
+<li>盈亏平衡价 = 225 − 2.10 = <b>$222.90</b></li>
+</ul>
+</div>
+</div>
+
+<h3>到期盈亏图（会随下面计算器的数字变化）</h3>
+<div class="card"><svg id="payoff" viewBox="0 0 720 300" role="img" aria-label="到期盈亏图"></svg></div>
+
+<h2>2. 账怎么算：盈亏平衡胜率</h2>
+<p>盈亏平衡胜率 <code>p* = 亏 ÷ (赚 + 亏)</code>。胜率高于 p* 才有正期望（未计手续费与滑点）。</p>
+<div class="card tbl">
+<table>
+<tr><th>管理方式</th><th>每笔赚</th><th>每笔亏</th><th>盈亏平衡胜率</th></tr>
+<tr><td>持有到期、不止损</td><td class="num">$210</td><td class="num">$1,290</td><td class="bad">86%</td></tr>
+<tr><td>持有到期 + 亏到最大亏损50%就平仓</td><td class="num">$210</td><td class="num">$645</td><td class="warn">75%</td></tr>
+<tr><td>赚到50%权利金就平 + 同样止损</td><td class="num">$105</td><td class="num">$645</td><td class="bad">86%</td></tr>
+</table>
+</div>
+<p>三点要留意：</p>
+<ul>
+<li><b>"高胜率"是理论值。</b>止损会在到期前被提前触发，实际胜率会低于"到期不被击穿"的概率。</li>
+<li><b>提前止盈会抬高所需胜率</b>（赚得少了），换来的是减少"快到手又被打回去"的情况，要看自己的数据权衡。</li>
+<li>分享里没有给出实盘战绩，上面的数字都只是推演。</li>
+</ul>
+
+<h2>3. 时间价值衰减：为什么有人偏爱 7 天到期</h2>
+<p>卖方赚的是时间价值（theta）。时间价值大致和 <code>√剩余时间</code> 成正比，所以<b>越临近到期，每天衰减越快</b>。下图用 Black-Scholes 估算一张卖出的 Put 从 45 天到期日衰减的过程（利率按 4%）。</p>
+<div class="card">
+<div class="inputs">
+<label>股价 $<input id="ds" type="number" step="1" value="100"></label>
+<label>隐含波动率 IV %<input id="dv" type="number" step="1" value="40"></label>
+<label>短腿价外 %（对比线）<input id="do" type="number" step="1" value="10"></label>
+</div>
+<svg id="decay" viewBox="0 0 720 320" role="img" aria-label="Put 时间价值衰减曲线"></svg>
+<div class="tbl" id="decayTbl" style="margin-top:10px"></div>
+<div class="out" id="emOut" style="margin-top:12px"></div>
+<p style="font-size:13px;color:var(--muted);margin-top:10px">解读：横轴从左到右是"离到期还剩多少天"，曲线越往右越陡，说明<b>最后 1～2 周衰减最快</b>。但同样的原因，最后一周价格敏感度（gamma）也最大，一天暴跌就可能触及止损——衰减快和风险大是同一枚硬币的两面。</p>
+</div>
+
+<h2>4. 计算器（只在你的浏览器里算，不上传任何东西）</h2>
+<div class="card">
+<div class="inputs">
+<label>卖出行权价（短腿）<input id="k1" type="number" step="0.5" value="225"></label>
+<label>买入行权价（长腿）<input id="k2" type="number" step="0.5" value="210"></label>
+<label>净权利金（每股 $）<input id="cr" type="number" step="0.05" value="2.10"></label>
+<label>现价（画图用）<input id="px" type="number" step="0.5" value="260"></label>
+<label>止损：亏到最大亏损的 %<input id="sl" type="number" step="5" value="50"></label>
+<label>止盈：赚到权利金的 %<input id="tp" type="number" step="5" value="50"></label>
+<label>账户规模 $（选填）<input id="acct" type="number" step="1000" placeholder="例如 40000"></label>
+<label>单笔风险上限 %<input id="rk" type="number" step="0.5" value="3"></label>
+</div>
+<div class="out" id="out"></div>
+<p style="font-size:13px;color:var(--muted);margin-top:10px">权利金占宽度的比例越低，赔率越差；常见经验是不低于宽度的 20%。账户规模不填则不计算张数。</p>
+</div>
+
+<h2>5. 分享里的硬性规则</h2>
+<div class="card">
+<ol class="chk">
+<li><b>浮亏到最大亏损的 50% 直接平仓</b>，不扛单。</li>
+<li><b>财报前 7 天内不新开仓</b>：财报 IV 飙升，一夜可能打穿保护位。</li>
+<li><b>绝不加仓摊薄</b>，摊薄会突破单笔风险红线。</li>
+<li><b>单笔风险 ≤ 本金 3%</b>。</li>
+<li><b>只做自己愿意拿的票</b>，基本面不好的不做。</li>
+<li>先从自己舒服的到期时间打起，<b>多练、迭代</b>（分享人偏好 7 天到期）。</li>
+</ol>
+</div>
+
+<h2>6. 群里的实盘截图：和上面的价差不是一回事</h2>
+<p>截图是同学贴的两笔<b>单腿卖出 Put</b>（没有买保护腿）：</p>
+<div class="card tbl">
+<table>
+<tr><th></th><th>SPCX</th><th>INTC</th></tr>
+<tr><td>开仓 / 到期</td><td>10/09 → 10/16</td><td>10/05 → 10/16</td></tr>
+<tr><td>张数 · 行权价 · 权利金</td><td class="num">8 张 · $162.50 · $3.80</td><td class="num">5 张 · $115 · $3.74</td></tr>
+<tr><td>开仓时股价</td><td class="num">$162.7（几乎平值）</td><td class="num">$116.6（价外 1.4%）</td></tr>
+<tr><td>权利金 / 行权价</td><td class="num">2.34%</td><td class="num">3.25%</td></tr>
+<tr><td>需要的现金担保</td><td class="num">$130,000</td><td class="num">$57,500</td></tr>
+<tr><td>表里 gain/loss</td><td class="num">$3,040</td><td class="num">$1,870</td></tr>
+</table>
+</div>
+<ul>
+<li><b>表里的 gain/loss 是"假设到期归零"的最大权利金</b>，平仓价一栏是空的，说明是未平仓，不是已经赚到的钱。</li>
+<li>行权价贴着现价（delta 大约 0.5）：到期落在价内的可能性接近一半，靠高权利金做补偿。分享人自己的评价也是"时机不好、有点太贪"（指的是权利金比例 3.25% 那一笔）。</li>
+<li><b>事后回看（公开行情，估算）：</b>INTC 到 10/12 收盘约 $101.35，$115 的 Put 已深度价内，内在价值约 $13.65，扣掉 $3.74 权利金，5 张大约<b>浮亏 $5,000 左右</b>。SPCX 收在 $163.42，略高于行权价，仍在平值附近摆动。</li>
+</ul>
+
+<div class="grid">
+<div class="card">
+<h3>价差（本文策略）</h3>
+<ul>
+<li>最大亏损封顶</li>
+<li>占用资金 = 宽度×100 − 权利金</li>
+<li>行权价通常在价外 10% 以上</li>
+</ul>
+</div>
+<div class="card">
+<h3>单腿卖 Put（截图）</h3>
+<ul>
+<li>最大亏损接近"股价跌到 0"</li>
+<li>占用资金 = 行权价×100，全额现金</li>
+<li>可以"接货"，但同时承受正股下跌</li>
+</ul>
+</div>
+</div>
+<p><b>INTC 这笔正好说明保护腿的价值：</b>如果当时做的是 115/110 的价差，每张最大亏损不到 $500，5 张不到 $2,500，而不是现在的约 $5,000。</p>
+
+<h2>7. 利弊一览</h2>
+<div class="card tbl">
+<table>
+<tr><th></th><th>好处</th><th>坏处</th></tr>
+<tr><td>风险结构</td><td>最大亏损事先算得清，不会爆仓</td><td>赔率约 1:6，几笔亏损能抵掉很多笔盈利</td></tr>
+<tr><td>资金效率</td><td>只占最大亏损那部分保证金，小账户也能做</td><td>如果放在免税账户，亏掉的额度补不回来，也无法抵税</td></tr>
+<tr><td>胜率</td><td>理论胜率 85%～90%</td><td>止损会提前触发，实际胜率低于理论值；高胜率容易让人放松警惕</td></tr>
+<tr><td>7 天到期</td><td>时间价值衰减快，练习次数多、学得快</td><td>gamma 大，一天暴跌就触及止损；买卖价差、手续费占权利金比例更高</td></tr>
+<tr><td>"愿意拿的票"</td><td>只做熟悉的公司，是好原则</td><td>价差有保护腿，跌穿后是亏最大损失，<b>不是接到正股</b>；"接货"逻辑只适用于单腿卖 Put</td></tr>
+<tr><td>当前环境</td><td>—</td><td>VIX 偏低时权利金偏薄；利率高位、尾部风险可能没被定价</td></tr>
+</table>
+</div>
+
+<h2>8. 如果想试：建议的路线</h2>
+<div class="card">
+<ol class="chk">
+<li><b>纸上交易 4～8 周</b>（券商模拟盘即可），每笔记录：到期天数、delta、权利金/宽度、是否触发止损、结果。</li>
+<li><b>标的筛选：</b>自己研究过、趋势向上、基本面在改善、近 7 天无财报的公司；股价过高的先不碰（宽度占资金太多）。</li>
+<li><b>开仓参数：</b>短腿 delta 0.10～0.15；宽度 $5 或 $10；权利金不低于宽度的 20%；避开议息日和重要数据日。</li>
+<li><b>仓位：</b>单笔风险 ≤ 3%；<b>同时开的总风险 ≤ 10%</b>（分享里没写这条，但它很关键：同时开几张同板块价差，一次回撤会一起打穿）；同一主题最多 2 笔。</li>
+<li><b>管理：</b>止损按规则执行，不加仓摊薄；短腿变成价内就平，不拖到最后一天。</li>
+<li>先用小仓位（单笔亏损 ≤ 1%），<b>记满 30 笔</b>再看真实胜率；低于 75%～80% 就不要放大。</li>
+</ol>
+</div>
+
+<div class="foot">
+免责声明：本页为学习交流用的整理与推演，不构成任何买卖建议。期权有较高风险，价差也可能亏光所投入的最大风险资金；文中数字为示例或估算，实际成交价、保证金规则以所用券商为准。分享内容来自群聊摘要，原作者的实盘战绩未经核实。
+</div>
+
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var fmt = function(n){ return (n<0?"-":"") + "$" + Math.abs(Math.round(n)).toLocaleString("en-US"); };
+  var pct = function(n){ return (n*100).toFixed(0) + "%"; };
+
+  function calc(){
+    var k1=+$("k1").value, k2=+$("k2").value, cr=+$("cr").value, px=+$("px").value;
+    var sl=+$("sl").value/100, tp=+$("tp").value/100, acct=+$("acct").value, rk=+$("rk").value/100;
+    var out=$("out");
+    if(!(k1>k2) || !(cr>0) || cr>=(k1-k2)){
+      out.innerHTML='<div class="kpi"><b class="bad">参数不合理</b><span>需满足：短腿行权价 > 长腿行权价，且 0 < 权利金 < 宽度</span></div>';
+      draw(k1,k2,cr,px,false); return;
+    }
+    var width=k1-k2, win=cr*100, loss=(width-cr)*100, be=k1-cr;
+    var stopLoss=loss*sl, tpWin=win*tp;
+    var p0=loss/(win+loss);
+    var p1=stopLoss/(win+stopLoss);
+    var p2=stopLoss/(tpWin+stopLoss);
+    var items=[
+      ["最大盈利 / 张", fmt(win), "权利金×100"],
+      ["最大亏损 / 张", fmt(-loss), "(宽度−权利金)×100"],
+      ["盈亏平衡价", "$"+be.toFixed(2), "短腿行权价 − 权利金"],
+      ["权利金 / 宽度", pct(cr/width), cr/width<0.2?"低于20%，赔率偏差":"不低于20%"],
+      ["盈亏平衡胜率：持有到期", pct(p0), "不止损"],
+      ["盈亏平衡胜率：设止损", pct(p1), "亏到最大亏损的"+$("sl").value+"%平仓"],
+      ["盈亏平衡胜率：止损+止盈", pct(p2), "再加赚到权利金"+$("tp").value+"%就平"]
+    ];
+    if(acct>0 && rk>0){
+      var cap=acct*rk, n=Math.floor(cap/loss);
+      items.push(["单笔风险上限", fmt(cap), "账户 × "+$("rk").value+"%"]);
+      items.push(["最多可开张数", n+" 张", n<1?"一张都超限，换更窄的价差":"按最大亏损计"]);
+    }
+    out.innerHTML=items.map(function(i){return '<div class="kpi"><span>'+i[0]+'</span><b>'+i[1]+'</b><span>'+i[2]+'</span></div>';}).join("");
+    draw(k1,k2,cr,px,true);
+  }
+
+  function draw(k1,k2,cr,px,ok){
+    var svg=$("payoff"); var W=720,H=300,L=56,R=20,T=18,B=38;
+    if(!ok){ svg.innerHTML=""; return; }
+    var win=cr*100, loss=(k1-k2-cr)*100;
+    var xmin=Math.min(k2*0.9, px*0.5), xmax=Math.max(px*1.1, k1*1.15);
+    var ymin=-loss*1.15, ymax=win*1.6+loss*0.05;
+    var sx=function(x){return L+(x-xmin)/(xmax-xmin)*(W-L-R);};
+    var sy=function(y){return T+(ymax-y)/(ymax-ymin)*(H-T-B);};
+    var pts=[[xmin,-loss],[k2,-loss],[k1,win],[xmax,win]];
+    var d=pts.map(function(p,i){return (i?"L":"M")+sx(p[0]).toFixed(1)+" "+sy(p[1]).toFixed(1);}).join(" ");
+    var be=k1-cr;
+    var s='';
+    s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+sy(0)+'" y2="'+sy(0)+'" stroke="currentColor" stroke-opacity=".35"/>';
+    s+='<rect x="'+L+'" y="'+sy(0)+'" width="'+(W-L-R)+'" height="'+(H-B-sy(0))+'" fill="#b3261e" fill-opacity=".06"/>';
+    s+='<rect x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(sy(0)-T)+'" fill="#18794e" fill-opacity=".07"/>';
+    s+='<path d="'+d+'" fill="none" stroke="#1f5fbf" stroke-width="3" stroke-linejoin="round"/>';
+    function vline(x,label,col){
+      s+='<line x1="'+sx(x)+'" x2="'+sx(x)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="'+col+'" stroke-dasharray="4 4" stroke-opacity=".8"/>';
+      s+='<text x="'+sx(x)+'" y="'+(H-B+16)+'" font-size="12" text-anchor="middle" fill="currentColor">'+label+'</text>';
+    }
+    vline(k2,"长腿 "+k2,"#8a8f99"); vline(k1,"短腿 "+k1,"#8a8f99"); vline(be,"平衡 "+be.toFixed(1),"#a15c00");
+    if(px>=xmin && px<=xmax){ vline(px,"现价 "+px,"#1f5fbf"); }
+    s+='<text x="'+(L+6)+'" y="'+(sy(win)-6)+'" font-size="12.5" fill="#18794e">最大盈利 +$'+Math.round(win)+'</text>';
+    s+='<text x="'+(L+6)+'" y="'+(sy(-loss)-6)+'" font-size="12.5" fill="#b3261e">最大亏损 -$'+Math.round(loss)+'</text>';
+    s+='<text x="12" y="'+(sy(0)+4)+'" font-size="12" fill="currentColor">0</text>';
+    s+='<text x="'+((L+W-R)/2)+'" y="'+(H-2)+'" font-size="12" text-anchor="middle" fill="currentColor" opacity=".7">到期时标的价格（每张合约盈亏，美元）</text>';
+    svg.innerHTML=s;
+  }
+
+  ["k1","k2","cr","px","sl","tp","acct","rk"].forEach(function(id){ $(id).addEventListener("input",calc); });
+  calc();
+
+  /* ---------- 时间价值衰减（Black-Scholes 卖出 Put） ---------- */
+  function ncdf(x){
+    var t=1/(1+0.2316419*Math.abs(x));
+    var d=0.3989423*Math.exp(-x*x/2);
+    var p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));
+    return x>0?1-p:p;
+  }
+  function putPx(S,K,days,iv,r){
+    if(days<=0) return Math.max(K-S,0);
+    var T=days/365, sq=iv*Math.sqrt(T);
+    var d1=(Math.log(S/K)+(r+iv*iv/2)*T)/sq, d2=d1-sq;
+    return K*Math.exp(-r*T)*ncdf(-d2)-S*ncdf(-d1);
+  }
+  function decay(){
+    var S=+$("ds").value, iv=+$("dv").value/100, oo=+$("do").value/100, r=0.04, N=45;
+    var svg=$("decay");
+    if(!(S>0) || !(iv>0) || oo<0){ svg.innerHTML=""; return; }
+    var Ko=S*(1-oo);
+    var atm=[], otm=[], d;
+    for(d=N; d>=0; d--){ atm.push(putPx(S,S,d,iv,r)); otm.push(putPx(S,Ko,d,iv,r)); }
+    /* 数组下标 i 对应剩余天数 N-i */
+    var W=720,H=320,L=56,R=20,T=18,B=40;
+    var ymax=atm[0]*1.08;
+    var sx=function(i){return L+i/N*(W-L-R);};
+    var sy=function(v){return T+(ymax-v)/ymax*(H-T-B);};
+    var s='';
+    var g;
+    for(g=0; g<=4; g++){
+      var v=ymax*g/4;
+      s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+sy(v)+'" y2="'+sy(v)+'" stroke="currentColor" stroke-opacity=".12"/>';
+      s+='<text x="'+(L-6)+'" y="'+(sy(v)+4)+'" font-size="11.5" text-anchor="end" fill="currentColor" opacity=".7">$'+v.toFixed(1)+'</text>';
+    }
+    [45,30,21,14,7,0].forEach(function(dd){
+      var i=N-dd;
+      s+='<text x="'+sx(i)+'" y="'+(H-B+16)+'" font-size="12" text-anchor="middle" fill="currentColor">'+dd+'天</text>';
+    });
+    function path(arr,col){
+      return '<path d="'+arr.map(function(v,i){return (i?"L":"M")+sx(i).toFixed(1)+" "+sy(v).toFixed(1);}).join(" ")+'" fill="none" stroke="'+col+'" stroke-width="3" stroke-linejoin="round"/>';
+    }
+    s+='<rect x="'+sx(N-7)+'" y="'+T+'" width="'+(sx(N)-sx(N-7))+'" height="'+(H-T-B)+'" fill="#b3261e" fill-opacity=".07"/>';
+    s+='<text x="'+(sx(N-7)+6)+'" y="'+(T+14)+'" font-size="12" fill="#b3261e">最后7天</text>';
+    s+=path(atm,"#1f5fbf")+path(otm,"#a15c00");
+    s+='<text x="'+(L+8)+'" y="'+(sy(atm[0])-8)+'" font-size="12.5" fill="#1f5fbf">平值 Put（行权价 '+S.toFixed(0)+'）</text>';
+    s+='<text x="'+(L+8)+'" y="'+(sy(otm[0])-8)+'" font-size="12.5" fill="#a15c00">价外 '+(oo*100).toFixed(0)+'% Put（行权价 '+Ko.toFixed(0)+'）</text>';
+    s+='<text x="'+((L+W-R)/2)+'" y="'+(H-2)+'" font-size="12" text-anchor="middle" fill="currentColor" opacity=".7">距离到期还剩多少天（左→右 = 越来越近）· 纵轴：每股期权价格（美元）</text>';
+    svg.innerHTML=s;
+
+    var rows=[45,30,21,14,7,3,1].map(function(dd){
+      var i=N-dd, a=atm[i], o=otm[i];
+      var da=a-atm[i+1], dO=o-otm[i+1];
+      return '<tr><td>'+dd+' 天</td><td class="num">$'+a.toFixed(2)+'</td><td class="num">$'+da.toFixed(2)+' ('+(da/a*100).toFixed(1)+'%)</td><td class="num">$'+o.toFixed(2)+'</td><td class="num">$'+dO.toFixed(2)+' ('+(o>0.005?(dO/o*100).toFixed(1):"0.0")+'%)</td></tr>';
+    }).join("");
+    $("decayTbl").innerHTML='<table><thead><tr><th>剩余</th><th>平值价格</th><th>平值当天衰减</th><th>价外价格</th><th>价外当天衰减</th></tr></thead><tbody>'+rows+'</tbody></table>';
+
+    var a30=atm[N-30]-atm[N-29], a7=atm[N-7]-atm[N-6];
+    var em7=S*iv*Math.sqrt(7/365), em30=S*iv*Math.sqrt(30/365);
+    var items=[
+      ["7天平值：每天衰减 / 30天", (a7/a30).toFixed(1)+" 倍", "7天到期的 theta 约是30天的这么多倍"],
+      ["一周预期波动（±1σ）", "±$"+em7.toFixed(2)+"（±"+(em7/S*100).toFixed(1)+"%）", "股价 × IV × √(7/365)"],
+      ["一个月预期波动（±1σ）", "±$"+em30.toFixed(2)+"（±"+(em30/S*100).toFixed(1)+"%）", "股价 × IV × √(30/365)"],
+      ["短腿距现价 ÷ 一周预期波动", (S*oo/em7).toFixed(2)+" 倍", S*oo/em7>=1.3?"≥1.3 倍：较安全的区间":"<1.3 倍：离平值偏近，被打穿概率不低"]
+    ];
+    $("emOut").innerHTML=items.map(function(i){return '<div class="kpi"><span>'+i[0]+'</span><b>'+i[1]+'</b><span>'+i[2]+'</span></div>';}).join("");
+  }
+  ["ds","dv","do"].forEach(function(id){ $(id).addEventListener("input",decay); });
+  decay();
+})();
+</script>
+</body>
+</html>
