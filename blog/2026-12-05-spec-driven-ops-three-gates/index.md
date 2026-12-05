@@ -187,3 +187,25 @@ The three gates are a way to organize a decision. I'm confident about their shap
 When I have numbers (steps per change, deviations per change, how often a human had to make a judgment call), I'll write them up. Until then, treat this as work in progress with a decent paper trail.
 
 If you run Ops, here's a question to take back to your own runbooks. For the three changes your team makes most often, can you write down, in advance, the check that proves each one worked? If you can't, you've found the first thing to build. It isn't a script.
+
+---
+
+## References
+
+**My earlier posts**
+
+- [The Ops Inflection: How AI Is Converting Open Problems Into Closed Ones](/blog/ai-ops-inflection): principles over SOPs, and where the TOIL wall sits.
+- [The Ops Inflection, Verified](/blog/ops-inflection-verified): the validation agent, and why a human reviewer is the validator today.
+- [The Ops Inflection, Contested: Who Verifies the Verifier](/blog/ops-inflection-contested): why a single metric gets gamed.
+- [How Ops Engineers Can Stay Relevant in the Age of AI: Becoming a Platform Engineer](/blog/2026/03/16/platform-engineer-vs-ops-engineer): the Kubernetes upgrade platform, and automation versus abstraction.
+- [DevOps Is a Culture, Not a Team: What I've Learned Building at Scale](/blog/2026/04/26/devops-at-scale): error budgets and DevOps practice at scale.
+- [Stacking OpenSpec and Superpowers: A Combined SDD Workflow](/blog/openspec-superpowers-combined): the dev loop this post starts from.
+- [OpenSpec + Superpowers, Then I Added a Harness](/blog/openspec-superpowers-harness): the fresh-context evaluator and its scoring.
+- [OpenSpec + Harness, Then We Added Engineers](/blog/openspec-harness-team-workflow): the team version, with branch rules, a status workflow, and a definition of done.
+
+**Elsewhere**
+
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec): the spec-driven development tool behind the workflow described here.
+- [Google SRE on AI for reliable operations](https://sre.google/resources/practices-and-processes/ai-engineering-reliable-operations/): five levels of autonomy, from fully manual to fully automated.
+- [Rootly's AI SRE maturity model](https://rootly.com/ai-sre-guide/maturity-model): a ladder that stops at a narrow, reversible level on purpose.
+- [IAN on graduated autonomy for AI SRE](https://iancloud.ai/blog/ai-sre-graduated-autonomy-recommend-to-auto-remediate-2026): per-runbook promotion from recommend-only to automatic.
